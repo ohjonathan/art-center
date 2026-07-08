@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/oisee/vibing-steampunk/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/adt"
 )
 
 // routeDebuggerAction routes "debug" sub-actions for the WebSocket-based debugger.

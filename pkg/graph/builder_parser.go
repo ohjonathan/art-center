@@ -3,7 +3,7 @@ package graph
 import (
 	"strings"
 
-	"github.com/oisee/vibing-steampunk/pkg/abaplint"
+	"github.com/ohjonathan/art-center/pkg/abaplint"
 )
 
 // ExtractDepsFromSource extracts dependency edges from ABAP source code

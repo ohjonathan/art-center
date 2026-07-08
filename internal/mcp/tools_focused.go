@@ -159,5 +159,13 @@ func focusedToolSet() map[string]bool {
 		"GetMessageClassTexts":     true, // Get message class texts in specific language
 		"GetTextPool":              true, // Get text pool entries in specific language
 		"CompareLanguages":         true, // Compare object texts between two languages
+
+		// Runtime observability (via ZADT_VSP WebSocket)
+		"CallFunction":   true, // Call any FM/BAPI with structured params
+		"ObserveProcess": true, // Run a process + trace + findings (ship-to lens)
+
+		// PFCG role provisioning
+		"ProvisionRoles": true, // Excel-driven PFCG role provisioning (plan/apply/template/export)
+		"RoleTemplate":   true, // Write a starter role workbook
 	}
 }

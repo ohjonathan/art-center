@@ -1,6 +1,10 @@
-# Vibing Steampunk (vsp)
+# art-center-dallas (acd)
 
 **AI-Agentic Development Unlocked for ABAP** — ECC, S/4HANA, everywhere ADT is available.
+
+> **Fork notice:** `acd` (art-center-dallas) is an open-source fork of [Vibing Steampunk (vsp)](https://github.com/oisee/vibing-steampunk) by Alice Vinogradova (MIT licensed), extended with **runtime process observability** and **Excel-driven PFCG role provisioning**. All upstream copyright and attribution are retained — see [NOTICE](NOTICE) and [LICENSE](LICENSE).
+>
+> The command binary is now `acd`. For backward compatibility, config files (`.vsp.json`, `.mcp.json`) and environment variables (`VSP_*`, `SAP_*`) keep their existing names; some examples below may still show the `vsp` command.
 
 > **ADT ↔ MCP Bridge**: Gives Claude (and other AI assistants) full access to SAP ADT APIs.
 > Read code, write code, debug, deploy, run tests — all through natural language (or DSL for automation).
@@ -10,6 +14,17 @@
 > **Want to review or test?** Start here: **[Reviewer Guide](docs/reviewer-guide.md)** — 8 hands-on tasks, no SAP needed.
 
 ![Vibing ABAP Developer](./media/vibing-steampunk.png)
+
+## Documentation
+
+New here? Start with the **[Documentation index](docs/README.md)** and the
+**[Quickstart](docs/quickstart.md)**. Task-focused guides:
+
+- [CLI Guide](docs/cli-guide.md) · [MCP usage](MCP_USAGE.md) · [CLI Agents setup](docs/cli-agents/README.md)
+- [Process Observability](docs/process-observability-guide.md) — run a standard process (e.g. sales-order ship-to) and see how it works
+- [Role Provisioning](docs/role-provisioning-guide.md) — Excel-driven PFCG roles (transactions + Fiori apps)
+- [Analysis & Refactoring](docs/analysis-refactoring-guide.md) · [Graph Guide](docs/graph-guide.md) · [DSL](docs/DSL.md)
+- [Troubleshooting](docs/troubleshooting.md) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md)
 
 ## Hot Right Now
 
@@ -285,6 +300,8 @@ vsp compile wasm program.wasm --class ZCL_DEMO   # WASM→ABAP compiler
 See **[CLI Guide](docs/cli-guide.md)** for the complete reference with feature requirements matrix.
 
 ### Other Highlights
+- **Runtime Process Observability**: `vsp observe BAPI_SALESORDER_CREATEFROMDAT2 --lens partner` — drive any standard process, capture an aggregate SQL trace + before/after field changes, and get findings like *"Ship-to (WE) set on VBPA after reading TVAP/TPAER"*. Structured `vsp call` drives any FM/BAPI (nested structures + tables). Defaults to simulate. See [Process Observability](docs/process-observability-guide.md).
+- **Excel-Driven Role Provisioning**: `vsp roles template|plan|apply` — define PFCG roles (transactions + Fiori apps, composite/derived, users) in an `.xlsx`, dry-run the diff, then apply. Read-only by default; `--confirm` to write. See [Role Provisioning](docs/role-provisioning-guide.md).
 - **Lua Scripting Engine**: `vsp lua` — interactive REPL + scripts with 50+ SAP bindings. Query tables, lint code, parse ABAP, debug with breakpoints, record execution, replay state. See [example scripts](examples/scripts/).
 - **YAML Workflows**: `vsp workflow run pipeline.yaml` — CI/CD automation with variable substitution, step chaining, and error handling. See [example workflows](examples/workflows/).
 - **Bootstrap from CLI**: `vsp install abapgit` + `vsp install zadt-vsp` — deploy dependencies to SAP systems directly from the command line. No SAP GUI needed.
@@ -311,6 +328,8 @@ See **[CLI Guide](docs/cli-guide.md)** for the complete reference with feature r
 | **DSL & Workflows** | Fluent Go API + YAML automation for CI/CD pipelines |
 | **File Deployment** | Bypass token limits — deploy large files directly from filesystem |
 | **Surgical Edits** | `EditSource` tool matches Claude's Edit pattern for precise changes |
+| **Process Observability** | `observe`/`call`/`trace` — run any FM/BAPI, capture SQL trace + field-level data changes, generate findings (ship-to lens). [Guide](docs/process-observability-guide.md) |
+| **Role Provisioning** | `vsp roles` — Excel-driven PFCG roles: transactions + Fiori apps, profile generation, composite/derived, user assignment. [Guide](docs/role-provisioning-guide.md) |
 
 ## Quick Start
 

@@ -16,31 +16,29 @@ type RFCResult struct {
 	Tables  map[string]any `json:"tables"`
 }
 
-// CallRFC calls a function module via WebSocket.
-func (c *DebugWebSocketClient) CallRFC(ctx context.Context, function string, params map[string]string) (*RFCResult, error) {
+// CallFunction calls a function module / BAPI via WebSocket with structured (nested) params.
+//
+// params may contain scalar values, nested objects (importing/changing structures), and
+// arrays of objects (input tables). It is passed through to the ZADT_VSP rfc domain, which
+// deserializes it with /ui2/cl_json and binds it into the function's PARAMETER-TABLE. This
+// supersedes the scalar-only CallRFC and is what enables driving complex BAPIs such as
+// BAPI_SALESORDER_CREATEFROMDAT2 (header structure + items/partners tables).
+func (c *DebugWebSocketClient) CallFunction(ctx context.Context, function string, params map[string]any) (*RFCResult, error) {
 	if !c.IsConnected() {
 		return nil, fmt.Errorf("not connected")
 	}
 
-	id := c.GenerateID("rfc")
-
-	// Build params as proper object (not JSON string)
-	paramsObj := map[string]any{
-		"function": function,
-	}
+	// Build the params object: {"function": <name>, ...caller params}. The function name is
+	// reserved; callers should not use "function" as a parameter key.
+	paramsObj := map[string]any{"function": function}
 	for k, v := range params {
+		if k == "function" {
+			continue
+		}
 		paramsObj[k] = v
 	}
 
-	rawMsg := map[string]any{
-		"id":      id,
-		"domain":  "rfc",
-		"action":  "call",
-		"params":  paramsObj,
-		"timeout": 120000,
-	}
-
-	resp, err := c.SendRawRequest(ctx, id, rawMsg, 125*time.Second)
+	resp, err := c.SendDomainRequest(ctx, "rfc", "call", paramsObj, 125*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -53,10 +51,24 @@ func (c *DebugWebSocketClient) CallRFC(ctx context.Context, function string, par
 	}
 
 	var result RFCResult
-	if err := json.Unmarshal(resp.Data, &result); err != nil {
-		return nil, err
+	if len(resp.Data) > 0 {
+		if err := json.Unmarshal(resp.Data, &result); err != nil {
+			return nil, err
+		}
 	}
 	return &result, nil
+}
+
+// CallRFC calls a function module via WebSocket with scalar string params.
+//
+// Deprecated: retained for back-compat. Prefer CallFunction, which accepts nested
+// structures and input tables. This shim simply widens the params to map[string]any.
+func (c *DebugWebSocketClient) CallRFC(ctx context.Context, function string, params map[string]string) (*RFCResult, error) {
+	widened := make(map[string]any, len(params))
+	for k, v := range params {
+		widened[k] = v
+	}
+	return c.CallFunction(ctx, function, widened)
 }
 
 // RunReport executes a report via background job (RFC domain, runReport action).

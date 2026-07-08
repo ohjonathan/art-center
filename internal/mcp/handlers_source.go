@@ -9,8 +9,8 @@ import (
 	"fmt"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/oisee/vibing-steampunk/pkg/adt"
-	"github.com/oisee/vibing-steampunk/pkg/ctxcomp"
+	"github.com/ohjonathan/art-center/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/ctxcomp"
 )
 
 // routeSourceAction routes "read" for GetSource and "edit" for WriteSource/EditSource.

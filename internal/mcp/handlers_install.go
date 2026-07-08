@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	embedded "github.com/oisee/vibing-steampunk/embedded/abap"
-	"github.com/oisee/vibing-steampunk/embedded/deps"
-	"github.com/oisee/vibing-steampunk/pkg/adt"
+	embedded "github.com/ohjonathan/art-center/embedded/abap"
+	"github.com/ohjonathan/art-center/embedded/deps"
+	"github.com/ohjonathan/art-center/pkg/adt"
 )
 
 // routeInstallAction routes "system" with install-related types.

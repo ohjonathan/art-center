@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/oisee/vibing-steampunk/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/adt"
 )
 
 // TestBenchmarkLive runs the benchmark against a real SAP system.

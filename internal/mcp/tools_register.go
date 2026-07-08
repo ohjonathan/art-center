@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"context"
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
@@ -90,6 +91,8 @@ func (s *Server) registerTools(mode string, disabledGroups string, toolsConfig m
 	s.registerVersionHistoryTools(shouldRegister)
 	s.registerTestingQualityTools(shouldRegister)
 	s.registerI18NTools(shouldRegister)
+	s.registerObservabilityTools(shouldRegister)
+	s.registerRoleTools(shouldRegister)
 
 	// Register tool aliases for common operations
 	s.registerToolAliases(shouldRegister)
@@ -2415,4 +2418,72 @@ func (s *Server) registerI18NTools(shouldRegister func(string) bool) {
 			),
 		), s.handleCompareObjectLanguages)
 	}
+}
+
+// registerObservabilityTools registers runtime observability tools (call/trace/observe/data_diff).
+func (s *Server) registerObservabilityTools(shouldRegister func(string) bool) {
+	if shouldRegister("CallFunction") {
+		s.mcpServer.AddTool(mcp.NewTool("CallFunction",
+			mcp.WithDescription("Call any function module / BAPI with structured (nested) parameters via ZADT_VSP. Supports importing structures and input tables (e.g. BAPI_SALESORDER_CREATEFROMDAT2). Requires ZADT_VSP WebSocket handler."),
+			mcp.WithString("function",
+				mcp.Required(),
+				mcp.Description("Function module / BAPI name (e.g. RFC_SYSTEM_INFO, BAPI_SALESORDER_CREATEFROMDAT2)"),
+			),
+			mcp.WithObject("args",
+				mcp.Description("Parameters as a JSON object: scalars, nested objects (structures), and arrays of objects (tables)."),
+			),
+		), s.handleCallFunction)
+	}
+
+	if shouldRegister("CallTraced") {
+		s.mcpServer.AddTool(mcp.NewTool("CallTraced",
+			mcp.WithDescription("Call an FM/BAPI while capturing an aggregate SQL (+optional ABAP call-tree) trace and before/after snapshots of watch-listed structures/tables. Defaults to safe (simulate) unless simulate=false."),
+			mcp.WithString("function", mcp.Required(), mcp.Description("Function module / BAPI name")),
+			mcp.WithObject("args", mcp.Description("Function parameters (structured JSON)")),
+			mcp.WithBoolean("simulate", mcp.Description("Roll back / simulate instead of persisting (default false for CallTraced)")),
+			mcp.WithBoolean("commit", mcp.Description("Explicit COMMIT WORK after the call")),
+			mcp.WithBoolean("abap", mcp.Description("Also capture the ABAP call-tree trace (best-effort)")),
+		), s.handleCallTraced)
+	}
+
+	if shouldRegister("ObserveProcess") {
+		s.mcpServer.AddTool(mcp.NewTool("ObserveProcess",
+			mcp.WithDescription("Run a standard SAP process (FM/BAPI) and explain how it behaved: call hierarchy, which customizing/config tables drove decisions, and field-level data changes. Includes a partner-determination (ship-to) lens. Defaults to simulate."),
+			mcp.WithString("function", mcp.Required(), mcp.Description("Process entry point FM/BAPI (e.g. BAPI_SALESORDER_CREATEFROMDAT2)")),
+			mcp.WithObject("args", mcp.Description("Function parameters (structured JSON)")),
+			mcp.WithBoolean("simulate", mcp.Description("Observe without persisting (default true)")),
+			mcp.WithString("lens", mcp.Description("Findings lens: auto (default), partner, none")),
+			mcp.WithString("format", mcp.Description("Output format: text (default), json, mermaid")),
+		), s.handleObserveProcess)
+	}
+}
+
+// registerRoleTools registers Excel-driven PFCG role provisioning tools.
+func (s *Server) registerRoleTools(shouldRegister func(string) bool) {
+	if shouldRegister("ProvisionRoles") {
+		s.mcpServer.AddTool(mcp.NewTool("ProvisionRoles",
+			mcp.WithDescription("Excel-driven PFCG role provisioning. mode=plan (dry-run diff), apply (requires confirm=true), template (write starter .xlsx), export (write existing role to .xlsx). Default read-only dry-run."),
+			mcp.WithString("mode", mcp.Description("plan (default) | apply | template | export")),
+			mcp.WithString("file", mcp.Required(), mcp.Description("Path to the roles .xlsx workbook")),
+			mcp.WithBoolean("confirm", mcp.Description("Required true for mode=apply")),
+			mcp.WithString("transport", mcp.Description("Default transport for roles that don't specify one")),
+			mcp.WithBoolean("skip_users", mcp.Description("Skip user assignment during apply")),
+			mcp.WithBoolean("skip_profile", mcp.Description("Skip authorization profile generation during apply")),
+			mcp.WithString("role", mcp.Description("Role to export (mode=export)")),
+		), s.handleProvisionRoles)
+	}
+
+	if shouldRegister("RoleTemplate") {
+		s.mcpServer.AddTool(mcp.NewTool("RoleTemplate",
+			mcp.WithDescription("Write a starter role-provisioning .xlsx workbook (with an Instructions sheet) to the given path. Offline; no SAP connection needed."),
+			mcp.WithString("file", mcp.Required(), mcp.Description("Output .xlsx path")),
+		), s.handleRoleTemplate)
+	}
+}
+
+// handleRoleTemplate is a thin wrapper so RoleTemplate maps to mode=template.
+func (s *Server) handleRoleTemplate(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	args := request.GetArguments()
+	args["mode"] = "template"
+	return s.handleProvisionRoles(ctx, newRequest(args))
 }

@@ -11,7 +11,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/oisee/vibing-steampunk/pkg/abaplint"
+	"github.com/ohjonathan/art-center/pkg/abaplint"
 )
 
 const maxSourceBytes = 500 * 1024 // 500KB input size limit

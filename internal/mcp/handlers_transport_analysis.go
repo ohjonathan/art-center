@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/oisee/vibing-steampunk/pkg/graph"
+	"github.com/ohjonathan/art-center/pkg/graph"
 )
 
 // --- CR History ---

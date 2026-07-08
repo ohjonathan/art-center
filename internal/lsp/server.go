@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oisee/vibing-steampunk/pkg/adt"
-	"github.com/oisee/vibing-steampunk/pkg/ctxcomp"
+	"github.com/ohjonathan/art-center/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/ctxcomp"
 )
 
 // Server implements a minimal LSP server for ABAP.

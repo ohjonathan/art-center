@@ -1,6 +1,9 @@
 "! <p class="shorttext synchronized">VSP RFC Service</p>
-"! Enables dynamic RFC/BAPI calls via WebSocket.
-"! Actions: call, search, getMetadata, ping, moveToPackage
+"! Enables dynamic RFC/BAPI calls via WebSocket with STRUCTURED (nested) parameters.
+"! Actions: call, search, getMetadata, ping, moveToPackage, runReport
+"! Input params are a JSON object; importing structures, changing params, and input
+"! tables are deserialized with /ui2/cl_json and bound into the PARAMETER-TABLE, so
+"! complex BAPIs (e.g. BAPI_SALESORDER_CREATEFROMDAT2) can be driven.
 CLASS zcl_vsp_rfc_service DEFINITION
   PUBLIC
   FINAL
@@ -12,11 +15,11 @@ CLASS zcl_vsp_rfc_service DEFINITION
   PRIVATE SECTION.
     TYPES:
       BEGIN OF ty_param_info,
-        parameter  TYPE rs38l_par_,
-        kind       TYPE rs38l_kind,
-        typ        TYPE string,
-        dbfield    TYPE string,
-        optional   TYPE rs38l_opti,
+        parameter TYPE rs38l_par_,
+        kind      TYPE rs38l_kind,
+        typ       TYPE string,
+        dbfield   TYPE string,
+        optional  TYPE rs38l_opti,
       END OF ty_param_info,
       tt_param_info TYPE STANDARD TABLE OF ty_param_info WITH KEY parameter.
 
@@ -52,27 +55,24 @@ CLASS zcl_vsp_rfc_service DEFINITION
                 et_tables         TYPE tt_param_info
       RETURNING VALUE(rv_success) TYPE abap_bool.
 
-    METHODS create_param_data
+    "! Build a data ref for one scalar/structure param (by associated type or dbfield).
+    METHODS make_elem_type
       IMPORTING is_param       TYPE ty_param_info
-      RETURNING VALUE(ro_data) TYPE REF TO data.
-
-    METHODS create_table_data
-      IMPORTING is_param       TYPE ty_param_info
-      RETURNING VALUE(ro_data) TYPE REF TO data.
+      RETURNING VALUE(ro_type) TYPE REF TO cl_abap_datadescr.
 
     METHODS extract_param
-      IMPORTING iv_params       TYPE string
-                iv_name         TYPE string
+      IMPORTING iv_params      TYPE string
+                iv_name        TYPE string
       RETURNING VALUE(rv_value) TYPE string.
 
     METHODS escape_json
-      IMPORTING iv_string         TYPE string
+      IMPORTING iv_string        TYPE string
       RETURNING VALUE(rv_escaped) TYPE string.
 
     METHODS build_error
-      IMPORTING iv_id            TYPE string
-                iv_code          TYPE string
-                iv_message       TYPE string
+      IMPORTING iv_id             TYPE string
+                iv_code           TYPE string
+                iv_message        TYPE string
       RETURNING VALUE(rs_response) TYPE zif_vsp_service=>ty_response.
 
 ENDCLASS.
@@ -86,84 +86,21 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
 
   METHOD zif_vsp_service~handle_message.
     CASE is_message-action.
-      WHEN 'call'.
-        rs_response = handle_call( is_message ).
-      WHEN 'search'.
-        rs_response = handle_search( is_message ).
-      WHEN 'getMetadata'.
-        rs_response = handle_get_metadata( is_message ).
-      WHEN 'ping'.
-        rs_response = handle_ping( is_message ).
-      WHEN 'moveToPackage'.
-        rs_response = handle_move_to_package( is_message ).
-      WHEN 'runReport'.
-        rs_response = handle_run_report( is_message ).
+      WHEN 'call'.          rs_response = handle_call( is_message ).
+      WHEN 'search'.        rs_response = handle_search( is_message ).
+      WHEN 'getMetadata'.   rs_response = handle_get_metadata( is_message ).
+      WHEN 'ping'.          rs_response = handle_ping( is_message ).
+      WHEN 'moveToPackage'. rs_response = handle_move_to_package( is_message ).
+      WHEN 'runReport'.     rs_response = handle_run_report( is_message ).
       WHEN OTHERS.
         rs_response = build_error(
           iv_id      = is_message-id
           iv_code    = 'UNKNOWN_ACTION'
-          iv_message = 'Action not supported'
-        ).
+          iv_message = 'Action not supported' ).
     ENDCASE.
   ENDMETHOD.
 
   METHOD zif_vsp_service~on_disconnect.
-  ENDMETHOD.
-
-  METHOD handle_move_to_package.
-    " Extract parameters: pgmid, object, obj_name, new_package
-    DATA(lv_pgmid) = extract_param( iv_params = is_message-params iv_name = 'pgmid' ).
-    DATA(lv_object) = extract_param( iv_params = is_message-params iv_name = 'object' ).
-    DATA(lv_obj_name) = extract_param( iv_params = is_message-params iv_name = 'obj_name' ).
-    DATA(lv_new_pkg) = extract_param( iv_params = is_message-params iv_name = 'new_package' ).
-
-    " Validate required params
-    IF lv_object IS INITIAL.
-      rs_response = build_error( iv_id = is_message-id iv_code = 'MISSING_PARAM' iv_message = 'Parameter object is required (e.g., CLAS, PROG, INTF, SAPC)' ).
-      RETURN.
-    ENDIF.
-    IF lv_obj_name IS INITIAL.
-      rs_response = build_error( iv_id = is_message-id iv_code = 'MISSING_PARAM' iv_message = 'Parameter obj_name is required' ).
-      RETURN.
-    ENDIF.
-    IF lv_new_pkg IS INITIAL.
-      rs_response = build_error( iv_id = is_message-id iv_code = 'MISSING_PARAM' iv_message = 'Parameter new_package is required' ).
-      RETURN.
-    ENDIF.
-
-    " Default pgmid to R3TR
-    IF lv_pgmid IS INITIAL.
-      lv_pgmid = 'R3TR'.
-    ENDIF.
-
-    " Uppercase all values
-    TRANSLATE lv_pgmid TO UPPER CASE.
-    TRANSLATE lv_object TO UPPER CASE.
-    TRANSLATE lv_obj_name TO UPPER CASE.
-    TRANSLATE lv_new_pkg TO UPPER CASE.
-
-    " Call ZADT_CL_TADIR_MOVE to perform the move
-    DATA lv_result TYPE string.
-    TRY.
-        lv_result = zadt_cl_tadir_move=>move_object_and_commit(
-          iv_pgmid    = CONV #( lv_pgmid )
-          iv_object   = CONV #( lv_object )
-          iv_obj_name = CONV #( lv_obj_name )
-          iv_new_pkg  = CONV #( lv_new_pkg )
-        ).
-      CATCH cx_root INTO DATA(lx_error).
-        rs_response = build_error( iv_id = is_message-id iv_code = 'MOVE_ERROR' iv_message = lx_error->get_text( ) ).
-        RETURN.
-    ENDTRY.
-
-    " Build response
-    DATA(lv_o) = '{'.
-    DATA(lv_c) = '}'.
-    DATA(lv_success) = COND string( WHEN lv_result CP 'SUCCESS*' THEN 'true' ELSE 'false' ).
-    DATA lv_json TYPE string.
-    lv_json = |{ lv_o }"success":{ lv_success },"pgmid":"{ lv_pgmid }","object":"{ lv_object }","obj_name":"{ lv_obj_name }","new_package":"{ lv_new_pkg }","message":"{ escape_json( lv_result ) }"{ lv_c }|.
-
-    rs_response = VALUE #( id = is_message-id success = abap_true data = lv_json ).
   ENDMETHOD.
 
   METHOD handle_call.
@@ -174,10 +111,10 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
     ENDIF.
     TRANSLATE lv_function TO UPPER CASE.
 
-    DATA lt_import TYPE tt_param_info.
-    DATA lt_export TYPE tt_param_info.
+    DATA lt_import   TYPE tt_param_info.
+    DATA lt_export   TYPE tt_param_info.
     DATA lt_changing TYPE tt_param_info.
-    DATA lt_tables TYPE tt_param_info.
+    DATA lt_tables   TYPE tt_param_info.
 
     IF get_func_interface( EXPORTING iv_function = CONV #( lv_function )
                            IMPORTING et_import = lt_import et_export = lt_export
@@ -186,55 +123,95 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
       RETURN.
     ENDIF.
 
+    " Build a dynamic input structure whose components mirror the importing, changing and
+    " tables parameters, then deserialize the JSON params into it in one shot.
+    DATA lt_comp TYPE cl_abap_structdescr=>component_table.
+
+    LOOP AT lt_import INTO DATA(ls_i).
+      DATA(lo_it) = make_elem_type( ls_i ).
+      IF lo_it IS BOUND.
+        INSERT VALUE #( name = ls_i-parameter type = lo_it ) INTO TABLE lt_comp.
+      ENDIF.
+    ENDLOOP.
+    LOOP AT lt_changing INTO DATA(ls_c).
+      DATA(lo_ct) = make_elem_type( ls_c ).
+      IF lo_ct IS BOUND.
+        INSERT VALUE #( name = ls_c-parameter type = lo_ct ) INTO TABLE lt_comp.
+      ENDIF.
+    ENDLOOP.
+    LOOP AT lt_tables INTO DATA(ls_t).
+      DATA(lo_line) = make_elem_type( ls_t ).
+      IF lo_line IS BOUND.
+        TRY.
+            DATA(lo_tab) = cl_abap_tabledescr=>create( p_line_type = lo_line ).
+            INSERT VALUE #( name = ls_t-parameter type = lo_tab ) INTO TABLE lt_comp.
+          CATCH cx_root.
+        ENDTRY.
+      ENDIF.
+    ENDLOOP.
+
+    DATA lo_inp TYPE REF TO data.
+    FIELD-SYMBOLS <ls_input> TYPE any.
+    IF lt_comp IS NOT INITIAL.
+      TRY.
+          DATA(lo_struct) = cl_abap_structdescr=>create( lt_comp ).
+          CREATE DATA lo_inp TYPE HANDLE lo_struct.
+          ASSIGN lo_inp->* TO <ls_input>.
+          " JSON keys are uppercase parameter names; match components case-insensitively.
+          /ui2/cl_json=>deserialize(
+            EXPORTING json = is_message-params pretty_name = /ui2/cl_json=>pretty_mode-none
+            CHANGING  data = <ls_input> ).
+        CATCH cx_root INTO DATA(lx_json).
+          rs_response = build_error( iv_id = is_message-id iv_code = 'PARAM_ERROR' iv_message = lx_json->get_text( ) ).
+          RETURN.
+      ENDTRY.
+    ENDIF.
+
+    " Bind the PARAMETER-TABLE.
     DATA lt_ptab TYPE abap_func_parmbind_tab.
     DATA lt_etab TYPE abap_func_excpbind_tab.
     DATA ls_ptab TYPE abap_func_parmbind.
-    DATA lo_data TYPE REF TO data.
-    DATA lv_val TYPE string.
-    FIELD-SYMBOLS <fs_val> TYPE any.
 
-    " Function's IMPORT params: we EXPORT values TO the function
-    LOOP AT lt_import INTO DATA(ls_imp).
-      CLEAR: ls_ptab, lo_data, lv_val.
-      lo_data = create_param_data( ls_imp ).
-      IF lo_data IS BOUND.
-        lv_val = extract_param( iv_params = is_message-params iv_name = CONV #( ls_imp-parameter ) ).
-        IF lv_val IS NOT INITIAL.
-          ASSIGN lo_data->* TO <fs_val>.
-          IF sy-subrc = 0.
-            TRY.
-                <fs_val> = lv_val.
-              CATCH cx_root.
-            ENDTRY.
-          ENDIF.
-        ENDIF.
-        ls_ptab-name = ls_imp-parameter.
+    LOOP AT lt_import INTO ls_i.
+      ASSIGN COMPONENT ls_i-parameter OF STRUCTURE <ls_input> TO FIELD-SYMBOL(<fs_imp>).
+      IF sy-subrc = 0.
+        CLEAR ls_ptab.
+        GET REFERENCE OF <fs_imp> INTO ls_ptab-value.
+        ls_ptab-name = ls_i-parameter.
         ls_ptab-kind = abap_func_exporting.
-        ls_ptab-value = lo_data.
         INSERT ls_ptab INTO TABLE lt_ptab.
       ENDIF.
     ENDLOOP.
-
-    " Function's EXPORT params: we IMPORT values FROM the function
-    LOOP AT lt_export INTO DATA(ls_exp).
-      CLEAR: ls_ptab, lo_data.
-      lo_data = create_param_data( ls_exp ).
-      IF lo_data IS BOUND.
-        ls_ptab-name = ls_exp-parameter.
-        ls_ptab-kind = abap_func_importing.
-        ls_ptab-value = lo_data.
+    LOOP AT lt_changing INTO ls_c.
+      ASSIGN COMPONENT ls_c-parameter OF STRUCTURE <ls_input> TO FIELD-SYMBOL(<fs_chg>).
+      IF sy-subrc = 0.
+        CLEAR ls_ptab.
+        GET REFERENCE OF <fs_chg> INTO ls_ptab-value.
+        ls_ptab-name = ls_c-parameter.
+        ls_ptab-kind = abap_func_changing.
         INSERT ls_ptab INTO TABLE lt_ptab.
       ENDIF.
     ENDLOOP.
-
-    " TABLES params: create internal tables
-    LOOP AT lt_tables INTO DATA(ls_tbl).
-      CLEAR: ls_ptab, lo_data.
-      lo_data = create_table_data( ls_tbl ).
-      IF lo_data IS BOUND.
-        ls_ptab-name = ls_tbl-parameter.
+    LOOP AT lt_tables INTO ls_t.
+      ASSIGN COMPONENT ls_t-parameter OF STRUCTURE <ls_input> TO FIELD-SYMBOL(<fs_tbl>).
+      IF sy-subrc = 0.
+        CLEAR ls_ptab.
+        GET REFERENCE OF <fs_tbl> INTO ls_ptab-value.
+        ls_ptab-name = ls_t-parameter.
         ls_ptab-kind = abap_func_tables.
-        ls_ptab-value = lo_data.
+        INSERT ls_ptab INTO TABLE lt_ptab.
+      ENDIF.
+    ENDLOOP.
+    " Exporting params of the function are IMPORTED back into fresh data refs.
+    LOOP AT lt_export INTO DATA(ls_e).
+      DATA(lo_et) = make_elem_type( ls_e ).
+      IF lo_et IS BOUND.
+        DATA lo_out TYPE REF TO data.
+        CREATE DATA lo_out TYPE HANDLE lo_et.
+        CLEAR ls_ptab.
+        ls_ptab-name  = ls_e-parameter.
+        ls_ptab-kind  = abap_func_importing.
+        ls_ptab-value = lo_out.
         INSERT ls_ptab INTO TABLE lt_ptab.
       ENDIF.
     ENDLOOP.
@@ -249,162 +226,99 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
         rs_response = build_error( iv_id = is_message-id iv_code = 'CALL_ERROR' iv_message = lx_call->get_text( ) ).
         RETURN.
     ENDTRY.
-
     DATA(lv_subrc) = sy-subrc.
-    DATA(lv_o) = '{'.
-    DATA(lv_c) = '}'.
-    DATA lv_json TYPE string.
-    lv_json = |{ lv_o }"subrc":{ lv_subrc },"exports":{ lv_o }|.
 
+    " Serialize exporting results + tables back to JSON using /ui2/cl_json.
+    DATA lv_exports TYPE string VALUE '{'.
     DATA lv_first TYPE abap_bool VALUE abap_true.
-    DATA lv_str TYPE string.
     LOOP AT lt_ptab INTO DATA(ls_out) WHERE kind = abap_func_importing.
       ASSIGN ls_out-value->* TO FIELD-SYMBOL(<fs_out>).
       IF sy-subrc = 0.
-        IF lv_first = abap_false.
-          lv_json = |{ lv_json },|.
-        ENDIF.
-        DATA(lv_pname) = CONV string( ls_out-name ).
-        CONDENSE lv_pname.
-        DATA(lo_exp_type) = cl_abap_typedescr=>describe_by_data( <fs_out> ).
-        IF lo_exp_type->kind = cl_abap_typedescr=>kind_elem.
-          TRY.
-              lv_str = <fs_out>.
-              lv_str = escape_json( lv_str ).
-            CATCH cx_root.
-              lv_str = ''.
-          ENDTRY.
-          lv_json = |{ lv_json }"{ lv_pname }":"{ lv_str }"|.
-        ELSE.
-          lv_json = |{ lv_json }"{ lv_pname }":{ lv_o }|.
-          DATA(lo_exp_struc) = CAST cl_abap_structdescr( lo_exp_type ).
-          DATA lv_exp_first TYPE abap_bool.
-          lv_exp_first = abap_true.
-          LOOP AT lo_exp_struc->components INTO DATA(ls_exp_comp).
-            IF lv_exp_first = abap_false.
-              lv_json = |{ lv_json },|.
-            ENDIF.
-            ASSIGN COMPONENT ls_exp_comp-name OF STRUCTURE <fs_out> TO FIELD-SYMBOL(<fs_exp_comp>).
-            IF sy-subrc = 0.
-              DATA(lo_comp_type) = cl_abap_typedescr=>describe_by_data( <fs_exp_comp> ).
-              IF lo_comp_type->kind = cl_abap_typedescr=>kind_elem.
-                TRY.
-                    lv_str = <fs_exp_comp>.
-                    lv_str = escape_json( lv_str ).
-                  CATCH cx_root.
-                    lv_str = ''.
-                ENDTRY.
-              ELSE.
-                lv_str = '[complex]'.
-              ENDIF.
-              lv_json = |{ lv_json }"{ ls_exp_comp-name }":"{ lv_str }"|.
-            ENDIF.
-            lv_exp_first = abap_false.
-          ENDLOOP.
-          lv_json = |{ lv_json }{ lv_c }|.
-        ENDIF.
+        IF lv_first = abap_false. lv_exports = |{ lv_exports },|. ENDIF.
+        DATA(lv_pn) = CONV string( ls_out-name ). CONDENSE lv_pn.
+        lv_exports = |{ lv_exports }"{ lv_pn }":{ /ui2/cl_json=>serialize( data = <fs_out> ) }|.
         lv_first = abap_false.
       ENDIF.
     ENDLOOP.
+    lv_exports = |{ lv_exports }}|.
 
-    lv_json = |{ lv_json }{ lv_c },"tables":{ lv_o }|.
-
+    DATA lv_tables TYPE string VALUE '{'.
     lv_first = abap_true.
     LOOP AT lt_ptab INTO ls_out WHERE kind = abap_func_tables.
       ASSIGN ls_out-value->* TO FIELD-SYMBOL(<fs_tab>).
       IF sy-subrc = 0.
-        IF lv_first = abap_false.
-          lv_json = |{ lv_json },|.
-        ENDIF.
-        lv_pname = CONV string( ls_out-name ).
-        CONDENSE lv_pname.
-        lv_json = |{ lv_json }"{ lv_pname }":[|.
-        DATA lv_row_first TYPE abap_bool.
-        lv_row_first = abap_true.
-        TRY.
-            LOOP AT <fs_tab> ASSIGNING FIELD-SYMBOL(<fs_row>).
-              IF lv_row_first = abap_false.
-                lv_json = |{ lv_json },|.
-              ENDIF.
-              lv_json = |{ lv_json }{ lv_o }|.
-              DATA(lo_struc) = CAST cl_abap_structdescr( cl_abap_typedescr=>describe_by_data( <fs_row> ) ).
-              DATA lv_comp_first TYPE abap_bool.
-              lv_comp_first = abap_true.
-              LOOP AT lo_struc->components INTO DATA(ls_comp).
-                IF lv_comp_first = abap_false.
-                  lv_json = |{ lv_json },|.
-                ENDIF.
-                ASSIGN COMPONENT ls_comp-name OF STRUCTURE <fs_row> TO FIELD-SYMBOL(<fs_comp>).
-                IF sy-subrc = 0.
-                  DATA(lo_type) = cl_abap_typedescr=>describe_by_data( <fs_comp> ).
-                  IF lo_type->kind = cl_abap_typedescr=>kind_elem.
-                    TRY.
-                        lv_str = <fs_comp>.
-                        lv_str = escape_json( lv_str ).
-                      CATCH cx_root.
-                        lv_str = ''.
-                    ENDTRY.
-                  ELSE.
-                    lv_str = '[complex]'.
-                  ENDIF.
-                  lv_json = |{ lv_json }"{ ls_comp-name }":"{ lv_str }"|.
-                ENDIF.
-                lv_comp_first = abap_false.
-              ENDLOOP.
-              lv_json = |{ lv_json }{ lv_c }|.
-              lv_row_first = abap_false.
-            ENDLOOP.
-          CATCH cx_root.
-            lv_json = |{ lv_json }{ lv_o }"error":"serialization failed"{ lv_c }|.
-        ENDTRY.
-        lv_json = |{ lv_json }]|.
+        IF lv_first = abap_false. lv_tables = |{ lv_tables },|. ENDIF.
+        lv_pn = CONV string( ls_out-name ). CONDENSE lv_pn.
+        lv_tables = |{ lv_tables }"{ lv_pn }":{ /ui2/cl_json=>serialize( data = <fs_tab> ) }|.
         lv_first = abap_false.
       ENDIF.
     ENDLOOP.
+    lv_tables = |{ lv_tables }}|.
 
-    lv_json = |{ lv_json }{ lv_c }{ lv_c }|.
+    DATA(lv_json) = |{ '{' }"subrc":{ lv_subrc },"exports":{ lv_exports },"tables":{ lv_tables }{ '}' }|.
     rs_response = VALUE #( id = is_message-id success = abap_true data = lv_json ).
   ENDMETHOD.
 
-  METHOD create_param_data.
+  METHOD make_elem_type.
     DATA lv_type TYPE string.
-
     IF strlen( is_param-typ ) > 0.
       lv_type = is_param-typ.
     ELSEIF strlen( is_param-dbfield ) > 0.
       lv_type = is_param-dbfield.
     ELSE.
-      CREATE DATA ro_data TYPE string.
-      RETURN.
+      lv_type = 'STRING'.
     ENDIF.
-
     TRY.
-        CREATE DATA ro_data TYPE (lv_type).
-      CATCH cx_sy_create_data_error.
+        DATA(lo_descr) = cl_abap_typedescr=>describe_by_name( lv_type ).
+        ro_type ?= lo_descr.
+      CATCH cx_root.
         TRY.
-            CREATE DATA ro_data TYPE string.
+            ro_type ?= cl_abap_typedescr=>describe_by_name( 'STRING' ).
           CATCH cx_root.
-            CLEAR ro_data.
+            CLEAR ro_type.
         ENDTRY.
     ENDTRY.
   ENDMETHOD.
 
-  METHOD create_table_data.
-    DATA lv_type TYPE string.
+  METHOD get_func_interface.
+    rv_success = abap_false.
+    CLEAR: et_import, et_export, et_changing, et_tables.
 
-    IF strlen( is_param-typ ) > 0.
-      lv_type = is_param-typ.
-    ELSEIF strlen( is_param-dbfield ) > 0.
-      lv_type = is_param-dbfield.
-    ELSE.
+    DATA lt_import   TYPE STANDARD TABLE OF rsimp.
+    DATA lt_export   TYPE STANDARD TABLE OF rsexp.
+    DATA lt_changing TYPE STANDARD TABLE OF rscha.
+    DATA lt_tables   TYPE STANDARD TABLE OF rstbl.
+    DATA lt_except   TYPE STANDARD TABLE OF rsexc.
+
+    CALL FUNCTION 'FUNCTION_IMPORT_INTERFACE'
+      EXPORTING  funcname           = iv_function
+      TABLES     import_parameter   = lt_import
+                 export_parameter   = lt_export
+                 changing_parameter = lt_changing
+                 tables_parameter   = lt_tables
+                 exception_list     = lt_except
+      EXCEPTIONS error_message      = 1
+                 function_not_found = 2
+                 invalid_name       = 3
+                 OTHERS             = 4.
+    IF sy-subrc <> 0.
       RETURN.
     ENDIF.
 
-    TRY.
-        CREATE DATA ro_data TYPE STANDARD TABLE OF (lv_type).
-      CATCH cx_sy_create_data_error.
-        CLEAR ro_data.
-    ENDTRY.
+    LOOP AT lt_import INTO DATA(ls_i).
+      INSERT VALUE #( parameter = ls_i-parameter kind = 'I' typ = ls_i-typ dbfield = ls_i-dbfield optional = ls_i-optional ) INTO TABLE et_import.
+    ENDLOOP.
+    LOOP AT lt_export INTO DATA(ls_e).
+      INSERT VALUE #( parameter = ls_e-parameter kind = 'E' typ = ls_e-typ dbfield = ls_e-dbfield ) INTO TABLE et_export.
+    ENDLOOP.
+    LOOP AT lt_changing INTO DATA(ls_c).
+      INSERT VALUE #( parameter = ls_c-parameter kind = 'C' typ = ls_c-typ dbfield = ls_c-dbfield optional = ls_c-optional ) INTO TABLE et_changing.
+    ENDLOOP.
+    LOOP AT lt_tables INTO DATA(ls_t).
+      INSERT VALUE #( parameter = ls_t-parameter kind = 'T' typ = ls_t-typ dbfield = ls_t-dbstruct optional = ls_t-optional ) INTO TABLE et_tables.
+    ENDLOOP.
+
+    rv_success = abap_true.
   ENDMETHOD.
 
   METHOD handle_get_metadata.
@@ -419,7 +333,6 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
     DATA lt_export TYPE tt_param_info.
     DATA lt_changing TYPE tt_param_info.
     DATA lt_tables TYPE tt_param_info.
-
     IF get_func_interface( EXPORTING iv_function = CONV #( lv_function )
                            IMPORTING et_import = lt_import et_export = lt_export
                                      et_changing = lt_changing et_tables = lt_tables ) = abap_false.
@@ -427,97 +340,15 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
       RETURN.
     ENDIF.
 
-    DATA(lv_o) = '{'.
-    DATA(lv_c) = '}'.
-    DATA lv_json TYPE string.
-    lv_json = |{ lv_o }"function":"{ lv_function }","parameters":[|.
+    DATA lt_all TYPE tt_param_info.
+    APPEND LINES OF lt_import TO lt_all.
+    APPEND LINES OF lt_export TO lt_all.
+    APPEND LINES OF lt_changing TO lt_all.
+    APPEND LINES OF lt_tables TO lt_all.
+    DATA(lv_params_json) = /ui2/cl_json=>serialize( data = lt_all pretty_name = /ui2/cl_json=>pretty_mode-low_case ).
 
-    DATA lv_first TYPE abap_bool VALUE abap_true.
-
-    LOOP AT lt_import INTO DATA(ls_i).
-      IF lv_first = abap_false. lv_json = |{ lv_json },|. ENDIF.
-      DATA(lv_typ) = COND string( WHEN strlen( ls_i-typ ) > 0 THEN ls_i-typ ELSE ls_i-dbfield ).
-      DATA(lv_opt) = COND string( WHEN ls_i-optional = abap_true THEN 'true' ELSE 'false' ).
-      DATA(lv_pname) = CONV string( ls_i-parameter ).
-      CONDENSE lv_pname.
-      lv_json = |{ lv_json }{ lv_o }"name":"{ lv_pname }","kind":"importing","type":"{ lv_typ }","optional":{ lv_opt }{ lv_c }|.
-      lv_first = abap_false.
-    ENDLOOP.
-
-    LOOP AT lt_export INTO DATA(ls_e).
-      IF lv_first = abap_false. lv_json = |{ lv_json },|. ENDIF.
-      lv_typ = COND string( WHEN strlen( ls_e-typ ) > 0 THEN ls_e-typ ELSE ls_e-dbfield ).
-      lv_pname = CONV string( ls_e-parameter ).
-      CONDENSE lv_pname.
-      lv_json = |{ lv_json }{ lv_o }"name":"{ lv_pname }","kind":"exporting","type":"{ lv_typ }","optional":true{ lv_c }|.
-      lv_first = abap_false.
-    ENDLOOP.
-
-    LOOP AT lt_changing INTO DATA(ls_ch).
-      IF lv_first = abap_false. lv_json = |{ lv_json },|. ENDIF.
-      lv_typ = COND string( WHEN strlen( ls_ch-typ ) > 0 THEN ls_ch-typ ELSE ls_ch-dbfield ).
-      lv_pname = CONV string( ls_ch-parameter ).
-      CONDENSE lv_pname.
-      lv_json = |{ lv_json }{ lv_o }"name":"{ lv_pname }","kind":"changing","type":"{ lv_typ }","optional":true{ lv_c }|.
-      lv_first = abap_false.
-    ENDLOOP.
-
-    LOOP AT lt_tables INTO DATA(ls_t).
-      IF lv_first = abap_false. lv_json = |{ lv_json },|. ENDIF.
-      lv_typ = COND string( WHEN strlen( ls_t-typ ) > 0 THEN ls_t-typ ELSE ls_t-dbfield ).
-      lv_pname = CONV string( ls_t-parameter ).
-      CONDENSE lv_pname.
-      lv_json = |{ lv_json }{ lv_o }"name":"{ lv_pname }","kind":"tables","type":"{ lv_typ }","optional":true{ lv_c }|.
-      lv_first = abap_false.
-    ENDLOOP.
-
-    lv_json = |{ lv_json }]{ lv_c }|.
+    DATA(lv_json) = |{ '{' }"function":"{ lv_function }","parameters":{ lv_params_json }{ '}' }|.
     rs_response = VALUE #( id = is_message-id success = abap_true data = lv_json ).
-  ENDMETHOD.
-
-  METHOD get_func_interface.
-    rv_success = abap_false.
-    CLEAR: et_import, et_export, et_changing, et_tables.
-
-    DATA lt_import TYPE STANDARD TABLE OF rsimp.
-    DATA lt_export TYPE STANDARD TABLE OF rsexp.
-    DATA lt_changing TYPE STANDARD TABLE OF rscha.
-    DATA lt_tables TYPE STANDARD TABLE OF rstbl.
-    DATA lt_except TYPE STANDARD TABLE OF rsexc.
-
-    CALL FUNCTION 'FUNCTION_IMPORT_INTERFACE'
-      EXPORTING
-        funcname           = iv_function
-      TABLES
-        import_parameter   = lt_import
-        export_parameter   = lt_export
-        changing_parameter = lt_changing
-        tables_parameter   = lt_tables
-        exception_list     = lt_except
-      EXCEPTIONS
-        error_message      = 1
-        function_not_found = 2
-        invalid_name       = 3
-        OTHERS             = 4.
-
-    IF sy-subrc <> 0.
-      RETURN.
-    ENDIF.
-
-    LOOP AT lt_import INTO DATA(ls_i).
-      INSERT VALUE #( parameter = ls_i-parameter kind = 'I' typ = ls_i-typ dbfield = ls_i-dbfield optional = ls_i-optional ) INTO TABLE et_import.
-    ENDLOOP.
-    LOOP AT lt_export INTO DATA(ls_e).
-      INSERT VALUE #( parameter = ls_e-parameter kind = 'E' typ = ls_e-typ dbfield = ls_e-dbfield ) INTO TABLE et_export.
-    ENDLOOP.
-    LOOP AT lt_changing INTO DATA(ls_ch).
-      INSERT VALUE #( parameter = ls_ch-parameter kind = 'C' typ = ls_ch-typ dbfield = ls_ch-dbfield optional = ls_ch-optional ) INTO TABLE et_changing.
-    ENDLOOP.
-    LOOP AT lt_tables INTO DATA(ls_t).
-      INSERT VALUE #( parameter = ls_t-parameter kind = 'T' typ = ls_t-typ dbfield = ls_t-dbstruct optional = ls_t-optional ) INTO TABLE et_tables.
-    ENDLOOP.
-
-    rv_success = abap_true.
   ENDMETHOD.
 
   METHOD handle_search.
@@ -535,18 +366,7 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
       WHERE funcname LIKE lv_pattern
       ORDER BY funcname.
 
-    DATA lv_json TYPE string.
-    DATA lv_first TYPE abap_bool VALUE abap_true.
-    lv_json = '['.
-    LOOP AT lt_funcs INTO DATA(lv_func).
-      IF lv_first = abap_false.
-        CONCATENATE lv_json ',' INTO lv_json.
-      ENDIF.
-      CONCATENATE lv_json '{"name":"' lv_func '"}' INTO lv_json.
-      lv_first = abap_false.
-    ENDLOOP.
-    CONCATENATE lv_json ']' INTO lv_json.
-
+    DATA(lv_json) = /ui2/cl_json=>serialize( data = lt_funcs ).
     rs_response = VALUE #( id = is_message-id success = abap_true data = lv_json ).
   ENDMETHOD.
 
@@ -556,11 +376,82 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
     rs_response = VALUE #( id = is_message-id success = abap_true data = '{"pong":true,"timestamp":"' && lv_ts && '"}' ).
   ENDMETHOD.
 
+  METHOD handle_move_to_package.
+    DATA(lv_pgmid) = extract_param( iv_params = is_message-params iv_name = 'pgmid' ).
+    DATA(lv_object) = extract_param( iv_params = is_message-params iv_name = 'object' ).
+    DATA(lv_obj_name) = extract_param( iv_params = is_message-params iv_name = 'obj_name' ).
+    DATA(lv_new_pkg) = extract_param( iv_params = is_message-params iv_name = 'new_package' ).
+
+    IF lv_object IS INITIAL OR lv_obj_name IS INITIAL OR lv_new_pkg IS INITIAL.
+      rs_response = build_error( iv_id = is_message-id iv_code = 'MISSING_PARAM' iv_message = 'object, obj_name and new_package are required' ).
+      RETURN.
+    ENDIF.
+    IF lv_pgmid IS INITIAL.
+      lv_pgmid = 'R3TR'.
+    ENDIF.
+    TRANSLATE: lv_pgmid TO UPPER CASE, lv_object TO UPPER CASE, lv_obj_name TO UPPER CASE, lv_new_pkg TO UPPER CASE.
+
+    DATA lv_result TYPE string.
+    TRY.
+        lv_result = zadt_cl_tadir_move=>move_object_and_commit(
+          iv_pgmid    = CONV #( lv_pgmid )
+          iv_object   = CONV #( lv_object )
+          iv_obj_name = CONV #( lv_obj_name )
+          iv_new_pkg  = CONV #( lv_new_pkg ) ).
+      CATCH cx_root INTO DATA(lx_error).
+        rs_response = build_error( iv_id = is_message-id iv_code = 'MOVE_ERROR' iv_message = lx_error->get_text( ) ).
+        RETURN.
+    ENDTRY.
+
+    DATA(lv_success) = COND string( WHEN lv_result CP 'SUCCESS*' THEN 'true' ELSE 'false' ).
+    DATA(lv_json) = |{ '{' }"success":{ lv_success },"message":"{ escape_json( lv_result ) }"{ '}' }|.
+    rs_response = VALUE #( id = is_message-id success = abap_true data = lv_json ).
+  ENDMETHOD.
+
+  METHOD handle_run_report.
+    DATA: lv_report TYPE progname,
+          lv_task   TYPE string.
+
+    DATA(lv_report_str) = extract_param( iv_params = is_message-params iv_name = 'report' ).
+    IF lv_report_str IS INITIAL.
+      rs_response = build_error( iv_id = is_message-id iv_code = 'MISSING_PARAM' iv_message = 'Parameter report is required' ).
+      RETURN.
+    ENDIF.
+    TRANSLATE lv_report_str TO UPPER CASE.
+    lv_report = lv_report_str.
+
+    SELECT SINGLE name FROM trdir INTO @DATA(lv_exists) WHERE name = @lv_report.
+    IF sy-subrc <> 0.
+      rs_response = build_error( iv_id = is_message-id iv_code = 'REPORT_NOT_FOUND' iv_message = |Report { lv_report } not found| ).
+      RETURN.
+    ENDIF.
+
+    lv_task = |VSP_{ sy-uzeit }|.
+    TRY.
+        CALL FUNCTION 'RFC_ABAP_INSTALL_AND_RUN'
+          STARTING NEW TASK lv_task
+          EXPORTING  program_name          = lv_report
+          EXCEPTIONS system_failure        = 1
+                     communication_failure = 2
+                     resource_failure      = 3
+                     OTHERS                = 4.
+        IF sy-subrc <> 0.
+          rs_response = build_error( iv_id = is_message-id iv_code = 'RFC_ERROR' iv_message = |Async RFC failed: { sy-subrc }| ).
+          RETURN.
+        ENDIF.
+      CATCH cx_root INTO DATA(lx_error).
+        rs_response = build_error( iv_id = is_message-id iv_code = 'RFC_ERROR' iv_message = lx_error->get_text( ) ).
+        RETURN.
+    ENDTRY.
+
+    DATA(lv_json) = |{ '{' }"status":"started","report":"{ lv_report }","task":"{ lv_task }","mode":"async_rfc"{ '}' }|.
+    rs_response = VALUE #( id = is_message-id success = abap_true data = lv_json ).
+  ENDMETHOD.
+
   METHOD extract_param.
     DATA lv_name TYPE string.
     lv_name = iv_name.
     CONDENSE lv_name.
-
     DATA lv_regex TYPE string.
     CONCATENATE '"' lv_name '":' INTO lv_regex.
     DATA lv_pos TYPE i.
@@ -582,78 +473,10 @@ CLASS zcl_vsp_rfc_service IMPLEMENTATION.
   ENDMETHOD.
 
   METHOD build_error.
-    DATA(lv_o) = '{'.
-    DATA(lv_c) = '}'.
     rs_response = VALUE #(
       id      = iv_id
       success = abap_false
-      error   = |{ lv_o }"code":"{ iv_code }","message":"{ escape_json( iv_message ) }"{ lv_c }|
-    ).
-  ENDMETHOD.
-
-  METHOD handle_run_report.
-    " Run a report via async RFC - workaround for APC_ILLEGAL_STATEMENT with SUBMIT
-    " Uses STARTING NEW TASK to run in separate work process
-    DATA: lv_report  TYPE progname,
-          lv_variant TYPE raldb_vari,
-          lv_task    TYPE string.
-
-    DATA(lv_report_str) = extract_param( iv_params = is_message-params iv_name = 'report' ).
-    DATA(lv_variant_str) = extract_param( iv_params = is_message-params iv_name = 'variant' ).
-
-    IF lv_report_str IS INITIAL.
-      rs_response = build_error( iv_id = is_message-id iv_code = 'MISSING_PARAM' iv_message = 'Parameter report is required' ).
-      RETURN.
-    ENDIF.
-
-    TRANSLATE lv_report_str TO UPPER CASE.
-    lv_report = lv_report_str.
-
-    IF lv_variant_str IS NOT INITIAL.
-      TRANSLATE lv_variant_str TO UPPER CASE.
-      lv_variant = lv_variant_str.
-    ENDIF.
-
-    " Verify report exists
-    SELECT SINGLE name FROM trdir INTO @DATA(lv_exists) WHERE name = @lv_report.
-    IF sy-subrc <> 0.
-      rs_response = build_error( iv_id = is_message-id iv_code = 'REPORT_NOT_FOUND' iv_message = |Report { lv_report } not found| ).
-      RETURN.
-    ENDIF.
-
-    " Generate unique task name
-    lv_task = |VSP_{ sy-uzeit }|.
-
-    " Call RFC async to run in separate work process
-    " This avoids APC_ILLEGAL_STATEMENT since SUBMIT happens in different process
-    TRY.
-        CALL FUNCTION 'RFC_ABAP_INSTALL_AND_RUN'
-          STARTING NEW TASK lv_task
-          EXPORTING
-            program_name = lv_report
-          EXCEPTIONS
-            system_failure        = 1
-            communication_failure = 2
-            resource_failure      = 3
-            OTHERS                = 4.
-
-        IF sy-subrc <> 0.
-          rs_response = build_error( iv_id = is_message-id iv_code = 'RFC_ERROR' iv_message = |Async RFC failed: { sy-subrc }| ).
-          RETURN.
-        ENDIF.
-
-      CATCH cx_root INTO DATA(lx_error).
-        rs_response = build_error( iv_id = is_message-id iv_code = 'RFC_ERROR' iv_message = lx_error->get_text( ) ).
-        RETURN.
-    ENDTRY.
-
-    " Success response - note that execution is async
-    DATA(lv_o) = '{'.
-    DATA(lv_c) = '}'.
-    DATA lv_json TYPE string.
-    lv_json = |{ lv_o }"status":"started","report":"{ lv_report }","task":"{ lv_task }","mode":"async_rfc"{ lv_c }|.
-
-    rs_response = VALUE #( id = is_message-id success = abap_true data = lv_json ).
+      error   = |{ '{' }"code":"{ iv_code }","message":"{ escape_json( iv_message ) }"{ '}' }| ).
   ENDMETHOD.
 
 ENDCLASS.

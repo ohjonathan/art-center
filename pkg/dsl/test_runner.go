@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/oisee/vibing-steampunk/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/adt"
 )
 
 // TestRunner provides fluent interface for running ABAP Unit tests.

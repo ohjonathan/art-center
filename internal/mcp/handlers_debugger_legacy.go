@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/oisee/vibing-steampunk/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/adt"
 )
 
 // routeDebuggerLegacyAction routes "debug" sub-actions for the legacy REST-based debugger.

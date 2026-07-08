@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
-	"github.com/oisee/vibing-steampunk/pkg/adt"
-	"github.com/oisee/vibing-steampunk/pkg/graph"
+	"github.com/ohjonathan/art-center/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/graph"
 )
 
 type healthScope struct {

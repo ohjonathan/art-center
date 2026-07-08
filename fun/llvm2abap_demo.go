@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"github.com/oisee/vibing-steampunk/pkg/llvm2abap"
+	"github.com/ohjonathan/art-center/pkg/llvm2abap"
 )
 
 const exampleC = `

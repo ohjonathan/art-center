@@ -30,6 +30,12 @@ var ZclVspGitService string
 //go:embed zcl_vsp_report_service.clas.abap
 var ZclVspReportService string
 
+//go:embed zcl_vsp_trace_service.clas.abap
+var ZclVspTraceService string
+
+//go:embed zcl_vsp_pfcg_service.clas.abap
+var ZclVspPfcgService string
+
 //go:embed zcl_vsp_apc_handler.clas.abap
 var ZclVspApcHandler string
 
@@ -103,6 +109,20 @@ func GetObjects() []ObjectInfo {
 		},
 		{
 			Type:        "CLAS",
+			Name:        "ZCL_VSP_TRACE_SERVICE",
+			Source:      ZclVspTraceService,
+			Description: "Trace domain - runtime observability (callTraced, snapshot)",
+			Optional:    false,
+		},
+		{
+			Type:        "CLAS",
+			Name:        "ZCL_VSP_PFCG_SERVICE",
+			Source:      ZclVspPfcgService,
+			Description: "PFCG domain - Excel-driven role provisioning (readRole, createOrUpdateRole, ...)",
+			Optional:    false,
+		},
+		{
+			Type:        "CLAS",
 			Name:        "ZCL_VSP_APC_HANDLER",
 			Source:      ZclVspApcHandler,
 			Description: "Main APC WebSocket handler (router)",
@@ -146,8 +166,8 @@ func PostDeploymentInstructions() string {
          -H "Authorization: Basic $(echo -n USER:PASS | base64)"
 
    Expected response:
-   {"id":"welcome","success":true,"data":{"session":"...","version":"2.2.0",
-    "domains":["rfc","debug","amdp","git"]}}
+   {"id":"welcome","success":true,"data":{"session":"...","version":"2.4.0",
+    "domains":["rfc","debug","amdp","git","report","trace","pfcg"]}}
 
 4. VERIFY IN VSP
    ──────────────

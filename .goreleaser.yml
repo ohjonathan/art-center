@@ -3,16 +3,16 @@
 # Docs: https://goreleaser.com
 version: 2
 
-project_name: vsp
+project_name: acd
 
 before:
   hooks:
     - go mod tidy
 
 builds:
-  - id: vsp
-    main: ./cmd/vsp
-    binary: vsp
+  - id: acd
+    main: ./cmd/acd
+    binary: acd
     env:
       - CGO_ENABLED=0
     ldflags:
@@ -58,11 +58,11 @@ changelog:
 
 release:
   github:
-    owner: oisee
-    name: vibing-steampunk
+    owner: ohjonathan
+    name: art-center
   draft: false
   # Automatically mark as pre-release if version contains -rc, -beta, -alpha
   prerelease: auto
   name_template: "v{{ .Version }}"
   footer: |
-    **Full Changelog**: https://github.com/oisee/vibing-steampunk/blob/main/CHANGELOG.md
+    **Full Changelog**: https://github.com/ohjonathan/art-center/blob/main/CHANGELOG.md

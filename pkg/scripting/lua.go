@@ -11,7 +11,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/oisee/vibing-steampunk/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/adt"
 	lua "github.com/yuin/gopher-lua"
 )
 

@@ -7,9 +7,9 @@ import (
 
 	"context"
 
-	"github.com/oisee/vibing-steampunk/pkg/abaplint"
-	"github.com/oisee/vibing-steampunk/pkg/adt"
-	"github.com/oisee/vibing-steampunk/pkg/ctxcomp"
+	"github.com/ohjonathan/art-center/pkg/abaplint"
+	"github.com/ohjonathan/art-center/pkg/adt"
+	"github.com/ohjonathan/art-center/pkg/ctxcomp"
 	lua "github.com/yuin/gopher-lua"
 )
 

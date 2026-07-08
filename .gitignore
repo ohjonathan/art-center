@@ -29,6 +29,7 @@ agents.toml
 *.dylib
 /mcp-abap-adt-go
 /vsp
+/acd
 
 # Test binary
 *.test

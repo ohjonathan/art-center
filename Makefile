@@ -1,7 +1,7 @@
-# vsp Makefile
+# acd (art-center-dallas) Makefile
 
 # Binary name
-BINARY_NAME=vsp
+BINARY_NAME=acd
 
 # Go parameters
 GOCMD=go
@@ -15,7 +15,7 @@ GOLINT=golangci-lint
 
 # Build directories
 BUILD_DIR=build
-CMD_DIR=./cmd/vsp
+CMD_DIR=./cmd/acd
 
 # Version info
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")

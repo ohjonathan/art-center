@@ -1,0 +1,27 @@
+art-center-dallas (acd)
+Copyright (c) 2026 Anirban
+
+This product is an open-source fork of and derivative work based on:
+
+  Vibing Steampunk (vsp)
+  Copyright (c) 2025-2026 Alice Vinogradova and contributors
+  https://github.com/oisee/vibing-steampunk
+  Licensed under the MIT License.
+
+acd extends the upstream project with runtime process observability
+(call / trace / observe) and Excel-driven PFCG role provisioning. All original
+copyright notices and the MIT license are retained (see LICENSE).
+
+-------------------------------------------------------------------------------
+Third-party attribution (carried over from upstream)
+-------------------------------------------------------------------------------
+
+- abap-adt-api — Marcello Urbani — TypeScript ADT library, API reference.
+  https://github.com/marcellourbani/abap-adt-api
+- mcp-abap-adt — Mario Andreschak — first MCP server for ABAP ADT.
+  https://github.com/mario-andreschak/mcp-abap-adt
+- abaplint — Lars Hvam — ABAP lexer/parser (ported to Go in pkg/abaplint).
+  https://github.com/abaplint/abaplint
+
+Go module dependencies retain their respective licenses; see go.mod and the
+module cache for details.

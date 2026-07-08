@@ -19,7 +19,7 @@ func (s *Server) registerUniversalTool() {
 		mcp.WithDescription(`SAP ABAP development: read/edit/create/test/analyze/debug objects on a live SAP system.
 
 common target types: CLAS, PROG, INTF, FUNC, FUGR, DDLS, TABL, DEVC, BDEF, SRVD
-actions: read, edit, create, delete, search, query, grep, test, analyze, debug, system, help
+actions: read, edit, create, delete, search, query, grep, test, analyze, debug, call, trace, observe, provision, system, help
 some actions (analyze, test, debug, system, help) use params only — no target needed.
 
 SAP(action="read", target="CLAS ZCL_TEST")  — source + dependency context
@@ -28,10 +28,13 @@ SAP(action="edit", target="CLAS ZCL_TEST", params={"source": "..."})  — auto l
 SAP(action="edit", target="CLAS ZCL_TEST", params={"method": "X", "source": "METHOD x.\nENDMETHOD."})
 SAP(action="search", target="ZCL_*")
 SAP(action="analyze", params={"type": "check_boundaries", "package": "$ZDEV"})
+SAP(action="call", target="FM RFC_SYSTEM_INFO")  — call any FM/BAPI with structured params
+SAP(action="observe", target="FM BAPI_SALESORDER_CREATEFROMDAT2", params={"args": {...}, "simulate": true, "lens": "partner"})  — run + trace + findings
+SAP(action="provision", target="roles", params={"mode": "plan", "file": "roles.xlsx"})  — Excel-driven PFCG roles (mode: plan|apply|template|export)
 SAP(action="help") — full docs; SAP(action="help", target="tips") — best practices`),
 		mcp.WithString("action",
 			mcp.Required(),
-			mcp.Description("Action to perform: read, edit, create, delete, search, query, grep, test, analyze, debug, system, help"),
+			mcp.Description("Action to perform: read, edit, create, delete, search, query, grep, test, analyze, debug, call, trace, observe, provision, system, help"),
 		),
 		mcp.WithString("target",
 			mcp.Description("Target object as 'TYPE NAME' (e.g. 'CLAS ZCL_TEST', 'PROG ZREPORT'). Some actions don't need a target."),
@@ -96,6 +99,8 @@ func (s *Server) handleUniversalTool(ctx context.Context, request mcp.CallToolRe
 		s.routeAnalysisAction,
 		s.routeContextAction,
 		s.routeServiceBindingAction,
+		s.routeObservabilityAction,
+		s.routeProvisionAction,
 	}
 
 	for _, route := range routes {
